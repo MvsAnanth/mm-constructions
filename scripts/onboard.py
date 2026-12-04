@@ -77,7 +77,7 @@ err  = lambda t: print(f"  {_c('31', '✗')} {t}")
 
 def check_deps():
     missing = []
-    for cmd in ("pdftotext", "pdftoppm"):
+    for cmd in ("pdftotext", "pdftoppm", "pdfimages"):
         if not shutil.which(cmd):
             missing.append(cmd)
     if missing:
@@ -135,8 +135,67 @@ def pdf_to_text(pdf_path):
     except Exception:
         return ""
 
+def _png_dimensions(path):
+    try:
+        with open(path, "rb") as f:
+            hdr = f.read(24)
+        if len(hdr) < 24 or hdr[:8] != b"\x89PNG\r\n\x1a\n":
+            return None
+        w = int.from_bytes(hdr[16:20], "big")
+        h = int.from_bytes(hdr[20:24], "big")
+        return w, h
+    except Exception:
+        return None
+
+def _pick_building_render(pdf_path, out_dir):
+    """Extract standalone 3D building render from page 1 using pdfimages (excluding full-page cover backgrounds)."""
+    import tempfile
+    tmp_dir = Path(tempfile.mkdtemp(dir=str(out_dir), prefix=".extract-"))
+    try:
+        subprocess.run(
+            ["pdfimages", "-png", "-f", "1", "-l", "1", str(pdf_path), str(tmp_dir / "candidate")],
+            check=True, capture_output=True
+        )
+        items = []
+        for f in sorted(tmp_dir.glob("candidate-*.png")):
+            dims = _png_dimensions(f)
+            if not dims or dims[0] < 200 or dims[1] < 200:
+                continue
+            w, h = dims
+            items.append({"path": f, "w": w, "h": h, "area": w * h, "ratio": w / h})
+
+        if not items:
+            return None
+
+        max_area = max(i["area"] for i in items)
+        for item in items:
+            is_tall_poster = item["ratio"] < 0.78 and item["h"] >= 1200
+            is_largest = item["area"] == max_area
+            item["bg"] = len(items) > 1 and is_largest and (is_tall_poster or item["area"] > 2200000)
+
+        def score(item):
+            import math
+            s = math.log10(max(item["area"], 1000)) * 20
+            if item["bg"]:
+                s -= 100
+            if item["w"] >= 450 and item["h"] >= 350:
+                s += 25
+            if 0.75 <= item["ratio"] <= 1.65:
+                s += 20
+            return s
+
+        items.sort(key=score, reverse=True)
+        best = next((i for i in items if not i["bg"]), items[0])
+        shutil.copy2(best["path"], out_dir / "building.png")
+        shutil.copy2(best["path"], out_dir / "thumbnail.png")
+        return best["path"].name
+    except Exception:
+        return None
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+
 def extract_images(pdf_path, out_dir):
-    """Run pdftoppm, rename outputs page-01.jpg → page-1.jpg, copy page-1 as building.png."""
+    """Run pdftoppm, rename outputs page-01.jpg → page-1.jpg, and extract standalone building.png."""
     subprocess.run(
         ["pdftoppm", "-jpeg", "-r", "150", str(pdf_path), str(out_dir / "page")],
         check=True, capture_output=True
@@ -147,13 +206,29 @@ def extract_images(pdf_path, out_dir):
         renamed = out_dir / f"page-{num}.jpg"
         if f != renamed:
             f.rename(renamed)
-        pages.append(f"page-{num}")
+        pages.append((num, f"page-{num}"))
 
-    cover = out_dir / "page-1.jpg"
-    if cover.exists():
-        shutil.copy2(cover, out_dir / "building.png")
+    pages.sort(key=lambda x: x[0])
+    page_names = [name for _, name in pages]
 
-    return pages  # e.g. ["page-1", "page-2"]
+    picked = _pick_building_render(pdf_path, out_dir)
+    if not picked:
+        cover = out_dir / "page-1.jpg"
+        if cover.exists():
+            if shutil.which("sips"):
+                subprocess.run(["sips", "-s", "format", "png", str(cover), "--out", str(out_dir / "building.png")], capture_output=True)
+            if not (out_dir / "building.png").exists():
+                shutil.copy2(cover, out_dir / "building.png")
+            shutil.copy2(out_dir / "building.png", out_dir / "thumbnail.png")
+
+    if (out_dir / "building.png").exists() and shutil.which("sips"):
+        subprocess.run(
+            ["sips", "-s", "format", "jpeg", "-s", "formatOptions", "80",
+             str(out_dir / "building.png"), "--out", str(out_dir / "thumbnail.jpg")],
+            capture_output=True
+        )
+
+    return page_names  # e.g. ["page-1", "page-2"]
 
 # ── Loose PDF scanner ─────────────────────────────────────────────────────────
 

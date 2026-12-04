@@ -23,7 +23,33 @@ both at the same time.
 
 ---
 
-## Adding a New Project (the easy way)
+## Adding a New Project (Admin Dashboard — Recommended)
+
+A private, credential-gated Admin Onboarding Dashboard is available locally for authorized admins. It is **not** part of the public website and is only accessible when started locally with admin credentials.
+
+1. **Start the Admin Portal:**
+   ```bash
+   ./scripts/start-admin.sh          # starts on http://127.0.0.1:8090
+   # or specify credentials inline for the session:
+   ADMIN_USERNAME=admin ADMIN_PASSWORD="your-password" ./scripts/start-admin.sh
+   ```
+   On first launch without `.env`, the script prompts you to set an admin username and password (saved as a salted `scrypt` hash in `.env`, which is gitignored).
+
+2. **Sign in** at [http://127.0.0.1:8090](http://127.0.0.1:8090).
+
+3. **Upload & Onboard:**
+   - Choose **Ongoing Project** or **Completed Project** and upload the brochure PDF.
+   - Review or crop the standalone 3D building elevation (`building.png` / `thumbnail.png`), verify the auto-parsed metadata and Google Maps query/link, and submit.
+   - The portal places the PDF under `data/Completed/` or `data/Ongoing/`, executes `node scripts/onboard.js --manifest ...`, generates `building.png`, `thumbnail.png`, `thumbnail.jpg`, and `page-*.jpg`, syncs `.js` & `.json` data files, archives the PDF to `data/Processed/`, and updates `data/projects/maps.js`.
+
+4. **Stop the Admin Portal when done:**
+   ```bash
+   ./scripts/stop-admin.sh
+   ```
+
+---
+
+## Adding a New Project (CLI Workflow)
 
 1. **Get the project brochure PDF.**
 
@@ -291,5 +317,8 @@ Then open [http://localhost:8080](http://localhost:8080).
 | `scripts/resolve-maps.js` | `node scripts/resolve-maps.js` | Node.js | Regenerate `data/projects/maps.js` |
 | `scripts/start-server.sh` | `./scripts/start-server.sh [port]` | Python 3 | Start local dev server on given port (default 8080) & open browser |
 | `scripts/stop-server.sh` | `./scripts/stop-server.sh` | Bash | Stop the running dev server |
+| `scripts/start-admin.sh` | `./scripts/start-admin.sh [port]` | Node.js | Start private credential-gated Admin Onboarding Dashboard (default 8090) |
+| `scripts/stop-admin.sh` | `./scripts/stop-admin.sh` | Bash | Stop the running Admin Dashboard server |
+| `scripts/admin-server.js` | `node scripts/admin-server.js` | Node.js | Standalone authenticated Admin Portal backend & UI server |
 
 > `onboard.py` and `onboard.js` are functionally identical — use whichever runtime is available on your machine. Both write the same output.

@@ -43,6 +43,7 @@ MISSING=0
 check_dep node        || MISSING=1
 check_dep pdftotext   || MISSING=1
 check_dep pdftoppm    || MISSING=1
+check_dep pdfimages   || MISSING=1
 
 if [[ $MISSING -eq 1 ]]; then
   echo ""
@@ -61,4 +62,4 @@ echo ""
 echo "Running onboarding script..."
 echo ""
 cd "$ROOT"
-node scripts/onboard.js
+node scripts/onboard.js "$@"

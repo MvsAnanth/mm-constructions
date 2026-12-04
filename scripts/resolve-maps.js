@@ -12,72 +12,94 @@
  *   const MAPS_EMBEDS = { "project-id": "https://maps.google.com/maps?q=lat,lng&z=17&output=embed", ... }
  *
  * Usage:
- *   node scripts/resolve-maps.js
- *
- * Run once after adding any new project. Re-run to refresh all pins.
- * The data files (completed.js / ongoing.js) do NOT need mapsEmbed — this
- * script generates the embed URLs automatically.
+ *   node scripts/resolve-maps.js           # resolves missing/new pins, preserves existing
+ *   node scripts/resolve-maps.js --force   # re-resolves all projects (preserves old pin if lookup fails)
  */
 
+'use strict';
+
 const https = require('https');
-const http  = require('http');
-const fs    = require('fs');
-const path  = require('path');
-const url   = require('url');
+const http = require('http');
+const tls = require('tls');
+const fs = require('fs');
+const path = require('path');
+const url = require('url');
 
-// ── Config ──────────────────────────────────────────────────────────────────
-
+const ROOT = path.resolve(__dirname, '..');
 const DATA_FILES = [
-  'data/projects/completed.js',
-  'data/projects/ongoing.js',
+  { json: path.join(ROOT, 'data', 'projects', 'completed.json'), js: path.join(ROOT, 'data', 'projects', 'completed.js') },
+  { json: path.join(ROOT, 'data', 'projects', 'ongoing.json'), js: path.join(ROOT, 'data', 'projects', 'ongoing.js') },
 ];
-const OUT_FILE  = 'data/projects/maps.js';
+const OUT_FILE = path.join(ROOT, 'data', 'projects', 'maps.js');
 const EMBED_ZOOM = 17;
 
-// ── Helpers ──────────────────────────────────────────────────────────────────
+// Build CA list including macOS / Homebrew cert bundles so Node TLS works reliably
+function buildCaList() {
+  const ca = [...tls.rootCertificates];
+  for (const certPath of ['/etc/ssl/cert.pem', '/opt/homebrew/etc/ca-certificates/cert.pem']) {
+    try {
+      if (fs.existsSync(certPath)) {
+        const pem = fs.readFileSync(certPath, 'utf8');
+        const certs = pem.match(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g) || [];
+        ca.push(...certs);
+      }
+    } catch {
+      // ignore
+    }
+  }
+  return ca;
+}
+
+const EXTRA_CA = buildCaList();
 
 function sleep(ms) {
-  return new Promise(resolve => setTimeout(resolve, ms));
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-/** Follow all redirects and return the final URL. */
-function resolveRedirect(shortUrl) {
-  return new Promise((resolve) => {
-    const parsed = url.parse(shortUrl);
-    const lib = parsed.protocol === 'https:' ? https : http;
-    const req = lib.request(
-      { hostname: parsed.hostname, path: parsed.path, method: 'HEAD',
-        headers: { 'User-Agent': 'Mozilla/5.0' } },
-      (res) => {
-        if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
-          resolveRedirect(res.headers.location).then(resolve);
-        } else {
-          resolve(shortUrl); // no more redirects — use as-is (GET fallback)
-        }
-      }
-    );
-    req.on('error', () => resolve(null));
-    req.end();
-  });
+function loadExistingEmbeds() {
+  if (!fs.existsSync(OUT_FILE)) return {};
+  const content = fs.readFileSync(OUT_FILE, 'utf8');
+  const existing = {};
+  const re = /"([^"]+)":\s*"([^"]+)"/g;
+  let m;
+  while ((m = re.exec(content)) !== null) {
+    existing[m[1]] = m[2];
+  }
+  return existing;
 }
 
-/** Follow redirects via GET (needed when HEAD doesn't expose final URL). */
-function resolveRedirectGet(shortUrl) {
+/** Follow redirects via GET and return the final URL. */
+function resolveRedirectGet(shortUrl, hops = 0) {
+  if (hops > 5) return Promise.resolve(shortUrl);
   return new Promise((resolve) => {
-    const parsed = url.parse(shortUrl);
+    let parsed;
+    try {
+      parsed = url.parse(shortUrl);
+    } catch {
+      return resolve(null);
+    }
     const lib = parsed.protocol === 'https:' ? https : http;
-    const req = lib.request(
-      { hostname: parsed.hostname, path: parsed.path, method: 'GET',
-        headers: { 'User-Agent': 'Mozilla/5.0' } },
-      (res) => {
-        if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
-          resolve(res.headers.location);
-        } else {
-          resolve(shortUrl);
-        }
-        res.destroy();
+    const opts = {
+      hostname: parsed.hostname,
+      path: parsed.path,
+      method: 'GET',
+      headers: { 'User-Agent': 'Mozilla/5.0' },
+      ...(parsed.protocol === 'https:' ? { ca: EXTRA_CA } : {}),
+    };
+    const req = lib.request(opts, (res) => {
+      const loc = res.headers.location;
+      res.destroy();
+      if (res.statusCode >= 300 && res.statusCode < 400 && loc) {
+        const nextUrl = new URL(loc, shortUrl).toString();
+        resolveRedirectGet(nextUrl, hops + 1).then(resolve);
+      } else {
+        resolve(shortUrl);
       }
-    );
+    });
+    req.setTimeout(10000, () => {
+      req.destroy();
+      resolve(null);
+    });
     req.on('error', () => resolve(null));
     req.end();
   });
@@ -85,16 +107,13 @@ function resolveRedirectGet(shortUrl) {
 
 /** Extract lat,lng from a resolved Google Maps URL. */
 function extractCoords(fullUrl) {
-  // /@lat,lng,zoom
+  if (!fullUrl) return null;
   let m = fullUrl.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
   if (m) return [m[1], m[2]];
-  // /place/lat,lng
   m = fullUrl.match(/\/place\/(-?\d+\.\d+),(-?\d+\.\d+)/);
   if (m) return [m[1], m[2]];
-  // /search/lat,+lng
   m = fullUrl.match(/\/search\/(-?\d+\.\d+),\s*\+?(-?\d+\.\d+)/);
   if (m) return [m[1], m[2]];
-  // ?q=lat,lng
   m = fullUrl.match(/[?&]q=(-?\d+\.\d+),(-?\d+\.\d+)/);
   if (m) return [m[1], m[2]];
   return null;
@@ -103,19 +122,37 @@ function extractCoords(fullUrl) {
 /** Geocode an address string via Nominatim. Returns [lat, lng] or null. */
 function geocode(address) {
   return new Promise((resolve) => {
-    const query = encodeURIComponent(address + ', India');
+    const withCountry = /\bindia\b/i.test(address) ? address : `${address}, India`;
+    const query = encodeURIComponent(withCountry);
     const reqUrl = `https://nominatim.openstreetmap.org/search?q=${query}&format=json&limit=1`;
-    https.get(reqUrl, { headers: { 'User-Agent': 'resolve-maps/1.0 (mm-constructions-website)' } }, (res) => {
-      let data = '';
-      res.on('data', chunk => data += chunk);
-      res.on('end', () => {
-        try {
-          const results = JSON.parse(data);
-          if (results.length) resolve([results[0].lat, results[0].lon]);
-          else resolve(null);
-        } catch { resolve(null); }
-      });
-    }).on('error', () => resolve(null));
+    const req = https.get(
+      reqUrl,
+      {
+        headers: { 'User-Agent': 'resolve-maps/1.0 (mm-constructions-website)' },
+        ca: EXTRA_CA,
+      },
+      (res) => {
+        let data = '';
+        res.on('data', (chunk) => (data += chunk));
+        res.on('end', () => {
+          try {
+            const results = JSON.parse(data);
+            if (Array.isArray(results) && results.length) {
+              resolve([results[0].lat, results[0].lon]);
+            } else {
+              resolve(null);
+            }
+          } catch {
+            resolve(null);
+          }
+        });
+      }
+    );
+    req.setTimeout(10000, () => {
+      req.destroy();
+      resolve(null);
+    });
+    req.on('error', () => resolve(null));
   });
 }
 
@@ -123,10 +160,12 @@ function buildEmbedUrl(lat, lng, zoom = EMBED_ZOOM) {
   return `https://maps.google.com/maps?q=${lat},${lng}&z=${zoom}&output=embed`;
 }
 
-/** Parse project objects from a JS data file using regex (no eval). */
-function extractProjects(content) {
+function readProjects(cfg) {
+  if (fs.existsSync(cfg.json)) {
+    return JSON.parse(fs.readFileSync(cfg.json, 'utf8'));
+  }
+  const content = fs.readFileSync(cfg.js, 'utf8');
   const projects = [];
-  // Match each { ... } object block at the top level of the array
   const blockRe = /\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}/g;
   let m;
   while ((m = blockRe.exec(content)) !== null) {
@@ -137,85 +176,77 @@ function extractProjects(content) {
       return fm ? fm[1] : null;
     };
     const id = getField('id');
-    if (!id) continue;
-    projects.push({
-      id,
-      mapsUrl:   getField('mapsUrl'),
-      mapsQuery: getField('mapsQuery'),
-    });
+    if (id) {
+      projects.push({ id, mapsUrl: getField('mapsUrl'), mapsQuery: getField('mapsQuery'), shortLoc: getField('shortLoc') });
+    }
   }
   return projects;
 }
 
-// ── Main ─────────────────────────────────────────────────────────────────────
-
 async function resolveProject(p) {
-  // Strategy 1: short URL redirect
   if (p.mapsUrl) {
     console.log(`  [${p.id}] Resolving mapsUrl: ${p.mapsUrl}`);
-    let finalUrl = await resolveRedirectGet(p.mapsUrl);
-    if (finalUrl) {
-      // May need another hop
-      if (finalUrl.includes('maps.app.goo.gl') || finalUrl.includes('goo.gl')) {
-        finalUrl = await resolveRedirectGet(finalUrl);
-      }
-      const coords = finalUrl ? extractCoords(finalUrl) : null;
-      if (coords) {
-        console.log(`    → ${coords[0]}, ${coords[1]}`);
-        return buildEmbedUrl(coords[0], coords[1]);
-      }
-      console.log(`    Redirect resolved to: ${finalUrl}`);
-      console.log(`    Could not extract coordinates — falling back to geocoding`);
-    }
-  }
-
-  // Strategy 2: geocode the address
-  if (p.mapsQuery) {
-    const address = p.mapsQuery.replace(/\+/g, ' ');
-    console.log(`  [${p.id}] Geocoding: ${address}`);
-    await sleep(1100); // Nominatim rate limit: 1 req/sec
-    const coords = await geocode(address);
+    const finalUrl = await resolveRedirectGet(p.mapsUrl);
+    const coords = extractCoords(finalUrl);
     if (coords) {
       console.log(`    → ${coords[0]}, ${coords[1]}`);
       return buildEmbedUrl(coords[0], coords[1]);
     }
-    // Try with shortened city name as fallback
-    const parts = address.split(' ');
-    const fallback = parts.slice(Math.max(0, parts.length - 3)).join(' ');
-    if (fallback !== address) {
-      console.log(`    Retrying with: ${fallback}`);
-      await sleep(1100);
-      const coords2 = await geocode(fallback);
-      if (coords2) {
-        console.log(`    → ${coords2[0]}, ${coords2[1]}`);
-        return buildEmbedUrl(coords2[0], coords2[1]);
-      }
-    }
-    console.log(`    Could not geocode`);
+    console.log(`    Could not extract coordinates from redirect — falling back to geocoding`);
   }
 
+  const queriesToTry = [];
+  if (p.mapsQuery) {
+    const address = p.mapsQuery.replace(/\+/g, ' ');
+    queriesToTry.push(address);
+    const parts = address.split(/\s+/).filter(Boolean);
+    if (parts.length > 3) {
+      queriesToTry.push(parts.slice(-3).join(' '));
+    }
+  }
+  if (p.shortLoc) {
+    queriesToTry.push(p.shortLoc);
+  }
+
+  for (const q of [...new Set(queriesToTry)]) {
+    console.log(`  [${p.id}] Geocoding: ${q}`);
+    await sleep(1100);
+    const coords = await geocode(q);
+    if (coords) {
+      console.log(`    → ${coords[0]}, ${coords[1]}`);
+      return buildEmbedUrl(coords[0], coords[1]);
+    }
+  }
+
+  console.log(`    Could not geocode ${p.id}`);
   return null;
 }
 
 async function main() {
+  const force = process.argv.includes('--force');
+  const existingEmbeds = loadExistingEmbeds();
   const embeds = {};
 
-  for (const file of DATA_FILES) {
-    console.log(`\nProcessing ${file}`);
-    const content = fs.readFileSync(file, 'utf8');
-    const projects = extractProjects(content);
+  for (const cfg of DATA_FILES) {
+    console.log(`\nProcessing ${path.relative(ROOT, cfg.json)}`);
+    const projects = readProjects(cfg);
     console.log(`  Found ${projects.length} projects`);
 
     for (const p of projects) {
+      if (!force && existingEmbeds[p.id]) {
+        embeds[p.id] = existingEmbeds[p.id];
+        continue;
+      }
       const embedUrl = await resolveProject(p);
-      if (embedUrl) embeds[p.id] = embedUrl;
+      if (embedUrl) {
+        embeds[p.id] = embedUrl;
+      } else if (existingEmbeds[p.id]) {
+        embeds[p.id] = existingEmbeds[p.id];
+      }
     }
   }
 
-  // Write output file
-  const lines = Object.entries(embeds).map(
-    ([id, u]) => `  "${id}": "${u}"`
-  );
+  const lines = Object.entries(embeds).map(([id, u]) => `  "${id}": "${u}"`);
   const output = [
     '// Auto-generated by scripts/resolve-maps.js — do not edit manually.',
     '// Run: node scripts/resolve-maps.js',
@@ -227,8 +258,11 @@ async function main() {
   ].join('\n');
 
   fs.writeFileSync(OUT_FILE, output);
-  console.log(`\nWrote ${Object.keys(embeds).length} embed URLs to ${OUT_FILE}`);
+  console.log(`\nWrote ${Object.keys(embeds).length} embed URLs to ${path.relative(ROOT, OUT_FILE)}`);
   console.log('Done. Reload the page to see updated maps.');
 }
 
-main().catch(err => { console.error(err); process.exit(1); });
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

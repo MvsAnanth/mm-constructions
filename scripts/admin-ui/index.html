@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex,nofollow" />
+  <title>Admin Portal | Meghana Manoj Constructions</title>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;600;700&family=DM+Sans:wght@400;500;600;700&display=swap"
+    rel="stylesheet" />
+  <link rel="stylesheet" href="/admin.css" />
+</head>
+
+<body>
+  <!-- Live Polite Announcer for Form Validation & Status -->
+  <div id="ariaAnnouncer" class="visually-hidden" aria-live="polite"></div>
+
+  <!-- AUTHENTICATION GATE (Standalone Login Screen) -->
+  <section id="loginGate" class="login-gate" aria-labelledby="loginHeading">
+    <div class="login-card">
+      <div class="login-brand">
+        <img src="/assets/logo.png" alt="Meghana Manoj Logo" class="brand-logo" />
+        <div>
+          <span class="brand-kicker">Restricted Access</span>
+          <h1 id="loginHeading">Admin Onboarding Portal</h1>
+        </div>
+      </div>
+
+      <p class="login-subtitle">
+        Sign in with administrator credentials to upload project brochures, generate building renders &amp; map pins, and update website data.
+      </p>
+
+      <div id="loginErrorBox" class="alert-banner alert-error" role="alert" hidden></div>
+
+      <form id="loginForm" novalidate aria-labelledby="loginHeading">
+        <div class="field">
+          <label for="loginUsername">Admin Username <span class="req" aria-hidden="true">*</span></label>
+          <input
+            type="text"
+            id="loginUsername"
+            name="username"
+            required
+            autocomplete="username"
+            autocorrect="off"
+            autocapitalize="none"
+            spellcheck="false"
+            enterkeyhint="next"
+            data-error="loginUsernameError"
+          />
+          <div id="loginUsernameError" class="error-msg">
+            <span role="img" aria-label="Error">⚠</span> Enter your administrator username.
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="loginPassword">Password <span class="req" aria-hidden="true">*</span></label>
+          <div class="password-wrap">
+            <input
+              type="password"
+              id="loginPassword"
+              name="password"
+              required
+              autocomplete="current-password"
+              enterkeyhint="done"
+              data-error="loginPasswordError"
+            />
+            <button
+              type="button"
+              id="togglePasswordBtn"
+              class="pw-toggle-btn"
+              aria-pressed="false"
+              aria-label="Show password"
+              aria-describedby="pwToggleWarn"
+            >
+              Show
+            </button>
+          </div>
+          <span id="pwToggleWarn" class="visually-hidden">Warning: this will display your password on the screen.</span>
+          <div id="loginPasswordError" class="error-msg">
+            <span role="img" aria-label="Error">⚠</span> Enter your administrator password.
+          </div>
+        </div>
+
+        <button type="submit" id="loginSubmitBtn" class="btn btn-primary btn-full">
+          Sign In to Admin Dashboard
+        </button>
+      </form>
+
+      <p class="login-footnote">
+        Localhost-only portal · Not linked or accessible on the public website.
+      </p>
+    </div>
+  </section>
+
+  <!-- AUTHENTICATED ADMIN DASHBOARD -->
+  <div id="dashboardShell" class="dashboard-shell" hidden>
+    <header class="topbar">
+      <div class="topbar-brand">
+        <img src="/assets/logo.png" alt="Meghana Manoj Logo" class="topbar-logo" />
+        <div>
+          <div class="topbar-title">Meghana Manoj Constructions</div>
+          <div class="topbar-sub">Private Project Onboarding Dashboard</div>
+        </div>
+      </div>
+
+      <nav class="topbar-actions" aria-label="Admin Navigation">
+        <span class="user-pill" id="sessionUserPill">Admin</span>
+        <a href="/preview/" target="_blank" rel="noopener" class="btn btn-outline btn-sm">
+          Preview Website ↗
+        </a>
+        <button type="button" id="logoutBtn" class="btn btn-ghost btn-sm">
+          Sign Out
+        </button>
+      </nav>
+    </header>
+
+    <main class="main-wrap">
+      <!-- KPI Summary Bar -->
+      <section class="stats-grid" aria-label="Portfolio Summary">
+        <div class="stat-card">
+          <span class="stat-label">Completed Projects</span>
+          <strong class="stat-value" id="statCompleted">0</strong>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">Ongoing Projects</span>
+          <strong class="stat-value" id="statOngoing">0</strong>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">Resolved Map Pins</span>
+          <strong class="stat-value" id="statMaps">0</strong>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">Pending Loose PDFs</span>
+          <strong class="stat-value" id="statLoose">0</strong>
+        </div>
+      </section>
+
+      <!-- Workspace Mode Tabs -->
+      <div class="view-tabs" role="tablist" aria-label="Dashboard Sections">
+        <button type="button" role="tab" id="tabBtnOnboard" class="view-tab active" aria-selected="true" aria-controls="panelOnboard">
+          + Onboard New Project
+        </button>
+        <button type="button" role="tab" id="tabBtnInventory" class="view-tab" aria-selected="false" aria-controls="panelInventory">
+          Project Inventory &amp; Maps
+        </button>
+      </div>
+
+      <!-- TAB 1: ONBOARD NEW PROJECT -->
+      <section id="panelOnboard" class="tab-panel" role="tabpanel" aria-labelledby="tabBtnOnboard">
+        <!-- Step 1: Brochure Upload & Category -->
+        <div class="card">
+          <div class="card-header">
+            <span class="step-badge">Step 1</span>
+            <div>
+              <h2>Upload Brochure PDF &amp; Choose Category</h2>
+              <p class="card-desc">
+                Select whether this project is Ongoing or Completed, then upload the brochure PDF for asset &amp; text extraction.
+              </p>
+            </div>
+          </div>
+
+          <form id="inspectForm" novalidate aria-labelledby="inspectHeading">
+            <h3 id="inspectHeading" class="visually-hidden">Brochure Upload Form</h3>
+
+            <fieldset class="fieldset-clean">
+              <legend>Project Category <span class="req" aria-hidden="true">*</span></legend>
+              <div class="category-radios">
+                <div class="radio-card">
+                  <input type="radio" id="catOngoing" name="projectType" value="ongoing" checked />
+                  <label for="catOngoing">
+                    <strong>Ongoing Project</strong>
+                    <span>Placed under <code>data/Ongoing/&lt;id&gt;/</code> with progress &amp; unit availability</span>
+                  </label>
+                </div>
+                <div class="radio-card">
+                  <input type="radio" id="catCompleted" name="projectType" value="completed" />
+                  <label for="catCompleted">
+                    <strong>Completed Project</strong>
+                    <span>Placed under <code>data/Completed/&lt;id&gt;/</code> &amp; added to completed gallery</span>
+                  </label>
+                </div>
+              </div>
+            </fieldset>
+
+            <div class="field">
+              <label for="pdfFileInput">Project Brochure PDF <span class="req" aria-hidden="true">*</span></label>
+              <span id="pdfFileHint" class="hint">PDF format up to 50 MB. Will be placed in <code>data/&lt;Category&gt;/</code>, onboarded as <code>brochure.pdf</code>, and archived in <code>data/Processed/</code>.</span>
+              <div id="dropZone" class="drop-zone">
+                <input
+                  type="file"
+                  id="pdfFileInput"
+                  name="pdf"
+                  accept="application/pdf,.pdf"
+                  required
+                  aria-describedby="pdfFileHint"
+                  data-error="pdfFileError"
+                />
+                <div class="drop-zone-label">
+                  <strong>Choose a PDF brochure</strong> or drag &amp; drop it here
+                  <span id="selectedFileName" class="file-pill" hidden></span>
+                </div>
+              </div>
+              <div id="pdfFileError" class="error-msg">
+                <span role="img" aria-label="Error">⚠</span> Select a valid .pdf brochure file.
+              </div>
+            </div>
+
+            <div id="inspectAlert" class="alert-banner alert-error" role="alert" hidden></div>
+
+            <div class="form-actions">
+              <button type="submit" id="inspectBtn" class="btn btn-primary">
+                Inspect Brochure &amp; Extract Assets
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Step 2 & 3: Review Building Render + Edit Metadata (revealed after inspection) -->
+        <div id="onboardingWorkspace" class="workspace-stack" hidden>
+          <!-- Step 2: Building Elevation & Pages -->
+          <div class="card">
+            <div class="card-header">
+              <span class="step-badge">Step 2</span>
+              <div>
+                <h2>Building Elevation (<code>building.png</code>) &amp; Brochure Pages</h2>
+                <p class="card-desc">
+                  Per project rules, <code>building.png</code> and <code>thumbnail.png</code> must show the standalone 3D building elevation — not the full brochure cover.
+                </p>
+              </div>
+            </div>
+
+            <div class="visual-grid">
+              <div class="visual-col">
+                <h3>Extracted Building Render Candidates</h3>
+                <p class="hint">
+                  We extracted embedded images from Page 1 using <code>pdfimages</code> and auto-selected the best standalone building render. You can pick another, crop directly from Page 1, or upload a custom PNG.
+                </p>
+                <div id="candidateList" class="candidate-grid" role="radiogroup" aria-label="Building image candidates"></div>
+
+                <div class="building-tools">
+                  <button type="button" id="openCropBtn" class="btn btn-outline btn-sm">
+                    ✂ Crop Building from Page 1
+                  </button>
+                  <label for="customBuildingInput" class="btn btn-outline btn-sm file-btn-label">
+                    ⬆ Upload Custom PNG/JPG
+                  </label>
+                  <input type="file" id="customBuildingInput" accept="image/png,image/jpeg" class="visually-hidden" />
+                </div>
+
+                <h3 class="sub-heading">Extracted Brochure Pages</h3>
+                <div id="pagesPreviewList" class="pages-strip"></div>
+              </div>
+
+              <div class="visual-col">
+                <h3>Live Website Card Preview</h3>
+                <p class="hint">Preview of how <code>building.png</code> will showcase on the public website.</p>
+                <div class="card-preview-stage">
+                  <div class="site-card-mock">
+                    <img id="liveBuildingPreviewImg" src="" alt="Selected building elevation preview" class="site-card-img" />
+                    <div class="site-card-overlay">
+                      <span class="site-card-tag" id="previewCardTag">Ongoing · Residential</span>
+                      <div class="site-card-name" id="previewCardName">Project Name</div>
+                      <div class="site-card-loc" id="previewCardLoc">📍 Location</div>
+                    </div>
+                  </div>
+                  <div class="building-source-badge" id="buildingSourceBadge">Auto-selected render</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Step 3: Project Details & Onboarding Execution -->
+          <div class="card">
+            <div class="card-header">
+              <span class="step-badge">Step 3</span>
+              <div>
+                <h2>Project Details, Map Pin &amp; Specifications</h2>
+                <p class="card-desc">
+                  Review auto-parsed values from the PDF text, verify the unique slug ID, and run the onboarding pipeline.
+                </p>
+              </div>
+            </div>
+
+            <details class="pdf-text-drawer">
+              <summary>View Extracted PDF Text Preview</summary>
+              <pre id="pdfTextPreview" class="pdf-text-pre"></pre>
+            </details>
+
+            <form id="onboardForm" novalidate aria-labelledby="onboardFormHeading">
+              <h3 id="onboardFormHeading" class="visually-hidden">Project Metadata Form</h3>
+
+              <div class="form-grid-2">
+                <div class="field">
+                  <label for="projId">Project ID (Unique Slug) <span class="req" aria-hidden="true">*</span></label>
+                  <span id="projIdHint" class="hint">Lowercase letters, numbers, hyphens only. Used for folder name &amp; <code>maps.js</code> key.</span>
+                  <input
+                    type="text"
+                    id="projId"
+                    name="id"
+                    required
+                    pattern="[a-z0-9]+(?:-[a-z0-9]+)*"
+                    autocorrect="off"
+                    autocapitalize="none"
+                    spellcheck="false"
+                    aria-describedby="projIdHint"
+                    data-error="projIdError"
+                  />
+                  <div id="projIdError" class="error-msg">
+                    <span role="img" aria-label="Error">⚠</span> Enter a unique lowercase slug (e.g., <code>manoj-enclave</code>).
+                  </div>
+                </div>
+
+                <div class="field">
+                  <label for="projName">Project Name <span class="req" aria-hidden="true">*</span></label>
+                  <span id="projNameHint" class="hint">Displayed on card and modal header (e.g., Manoj Brindavanam).</span>
+                  <input
+                    type="text"
+                    id="projName"
+                    name="name"
+                    required
+                    aria-describedby="projNameHint"
+                    data-error="projNameError"
+                  />
+                  <div id="projNameError" class="error-msg">
+                    <span role="img" aria-label="Error">⚠</span> Enter the project display name.
+                  </div>
+                </div>
+
+                <div class="field">
+                  <label for="projTag">Category Tag <span class="req" aria-hidden="true">*</span></label>
+                  <input
+                    type="text"
+                    id="projTag"
+                    name="tag"
+                    value="Residential"
+                    required
+                    data-error="projTagError"
+                  />
+                  <div id="projTagError" class="error-msg">
+                    <span role="img" aria-label="Error">⚠</span> Enter a category tag (e.g., Residential).
+                  </div>
+                </div>
+
+                <div class="field">
+                  <label for="projMotto">Motto / Tagline</label>
+                  <input type="text" id="projMotto" name="motto" value="Quality Homes, Trusted Builder" />
+                </div>
+
+                <div class="field">
+                  <label for="projShortLoc">Short Location (Card) <span class="req" aria-hidden="true">*</span></label>
+                  <span id="projShortLocHint" class="hint">Shown on the project card (e.g., Chandragiri Colony, Safilguda).</span>
+                  <input
+                    type="text"
+                    id="projShortLoc"
+                    name="shortLoc"
+                    required
+                    aria-describedby="projShortLocHint"
+                    data-error="projShortLocError"
+                  />
+                  <div id="projShortLocError" class="error-msg">
+                    <span role="img" aria-label="Error">⚠</span> Enter the short locality label.
+                  </div>
+                </div>
+
+                <div class="field">
+                  <label for="projLocation">Full Address / Location <span class="req" aria-hidden="true">*</span></label>
+                  <span id="projLocationHint" class="hint">Full address for specifications and geocoding fallback.</span>
+                  <input
+                    type="text"
+                    id="projLocation"
+                    name="location"
+                    required
+                    aria-describedby="projLocationHint"
+                    data-error="projLocationError"
+                  />
+                  <div id="projLocationError" class="error-msg">
+                    <span role="img" aria-label="Error">⚠</span> Enter the full project address.
+                  </div>
+                </div>
+
+                <div class="field">
+                  <label for="projMapsQuery">Maps Geocoding Query</label>
+                  <span id="projMapsQueryHint" class="hint">Words joined by <code>+</code> used by <code>resolve-maps.js</code> if no share link is given.</span>
+                  <input
+                    type="text"
+                    id="projMapsQuery"
+                    name="mapsQuery"
+                    autocorrect="off"
+                    autocapitalize="none"
+                    spellcheck="false"
+                    aria-describedby="projMapsQueryHint"
+                  />
+                </div>
+
+                <div class="field">
+                  <label for="projMapsUrl">Google Maps Share URL (Optional — Precise Pin)</label>
+                  <span id="projMapsUrlHint" class="hint">Paste a <code>https://maps.app.goo.gl/...</code> or Google Maps URL for exact coordinates.</span>
+                  <input
+                    type="url"
+                    id="projMapsUrl"
+                    name="mapsUrl"
+                    autocorrect="off"
+                    autocapitalize="none"
+                    spellcheck="false"
+                    aria-describedby="projMapsUrlHint"
+                    data-error="projMapsUrlError"
+                  />
+                  <div id="projMapsUrlError" class="error-msg">
+                    <span role="img" aria-label="Error">⚠</span> Enter a valid URL starting with https://.
+                  </div>
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="projDesc">Project Description <span class="req" aria-hidden="true">*</span></label>
+                <span id="projDescHint" class="hint">1–2 concise sentences describing apartment size, layout, and highlights.</span>
+                <textarea
+                  id="projDesc"
+                  name="desc"
+                  rows="3"
+                  required
+                  aria-describedby="projDescHint"
+                  data-error="projDescError"
+                ></textarea>
+                <div id="projDescError" class="error-msg">
+                  <span role="img" aria-label="Error">⚠</span> Enter a brief project description.
+                </div>
+              </div>
+
+              <!-- Ongoing-only Fields -->
+              <fieldset id="ongoingFieldsSet" class="fieldset-box">
+                <legend>Ongoing Project Progress &amp; Availability</legend>
+                <div class="form-grid-2">
+                  <div class="field">
+                    <label for="projProgressPct">Construction Progress (%): <strong id="progressPctDisplay">50%</strong></label>
+                    <input type="range" id="projProgressPct" name="progressPercent" min="0" max="100" value="50" />
+                  </div>
+                  <div class="field">
+                    <label for="projProgressLabel">Progress Label</label>
+                    <input type="text" id="projProgressLabel" name="progressLabel" value="Construction in progress" />
+                  </div>
+                  <div class="field">
+                    <label for="projUnitArea">Unit Area (Card Meta)</label>
+                    <input type="text" id="projUnitArea" name="unitArea" placeholder="e.g., 1200 SFT" />
+                  </div>
+                  <div class="field">
+                    <label for="projAvailability">Availability (Card Meta)</label>
+                    <input type="text" id="projAvailability" name="availability" value="Limited Units" />
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="projProgressNote">Progress Note</label>
+                  <input type="text" id="projProgressNote" name="progressNote" value="Structure and finishing works underway." />
+                </div>
+              </fieldset>
+
+              <!-- Specifications Builder -->
+              <fieldset class="fieldset-box">
+                <legend>Specifications Table</legend>
+                <div class="specs-toolbar">
+                  <span class="hint">Key–value rows shown inside the project detail modal.</span>
+                  <button type="button" id="addSpecBtn" class="btn btn-outline btn-sm">+ Add Row</button>
+                </div>
+                <div id="specsRowsContainer" class="specs-rows"></div>
+              </fieldset>
+
+              <div id="onboardAlert" class="alert-banner alert-error" role="alert" hidden></div>
+
+              <div class="form-actions">
+                <button type="button" id="resetWizardBtn" class="btn btn-ghost">Start Over</button>
+                <button type="submit" id="submitOnboardBtn" class="btn btn-primary btn-lg">
+                  Place PDF in data/ &amp; Run Onboard Script
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <!-- Step 4: Execution Output & Result -->
+        <div id="resultCard" class="card result-card" hidden>
+          <div class="card-header">
+            <span class="step-badge badge-success">Done</span>
+            <div>
+              <h2 id="resultHeading">Project Onboarded Successfully</h2>
+              <p class="card-desc" id="resultSubtitle"></p>
+            </div>
+          </div>
+
+          <div class="result-grid">
+            <div>
+              <h3>Generated Assets &amp; Synced Data</h3>
+              <ul id="createdFilesList" class="file-tree"></ul>
+
+              <h3 class="sub-heading">Script Execution Log</h3>
+              <pre id="onboardLogPre" class="log-pre"></pre>
+            </div>
+
+            <div>
+              <h3>Resolved Map Pin (<code>data/projects/maps.js</code>)</h3>
+              <div id="resultMapWrap" class="map-preview-box">
+                <iframe id="resultMapFrame" title="Resolved project map location" loading="lazy"></iframe>
+              </div>
+              <p id="resultMapUrlText" class="hint"></p>
+
+              <div class="result-actions">
+                <a href="/preview/" target="_blank" rel="noopener" class="btn btn-primary">
+                  Verify on Live Website Preview ↗
+                </a>
+                <button type="button" id="onboardAnotherBtn" class="btn btn-outline">
+                  Onboard Another Project
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: INVENTORY & MAPS -->
+      <section id="panelInventory" class="tab-panel" role="tabpanel" aria-labelledby="tabBtnInventory" hidden>
+        <div class="card">
+          <div class="inventory-bar">
+            <div>
+              <h2>Onboarded Projects &amp; Map Coordinates</h2>
+              <p class="card-desc">
+                Synchronized view of <code>completed.json</code>, <code>ongoing.json</code>, and <code>maps.js</code>.
+              </p>
+            </div>
+            <button type="button" id="refreshMapsBtn" class="btn btn-outline">
+              ↻ Refresh All Map Coordinates
+            </button>
+          </div>
+
+          <div id="mapsRefreshStatus" class="alert-banner" role="status" hidden></div>
+
+          <div id="loosePdfsNotice" class="alert-banner alert-warn" hidden></div>
+
+          <h3 class="inv-heading">Ongoing Projects</h3>
+          <div id="invOngoingGrid" class="inv-grid"></div>
+
+          <h3 class="inv-heading">Completed Projects</h3>
+          <div id="invCompletedGrid" class="inv-grid"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- NATIVE DIALOG: CROP BUILDING ELEVATION FROM PAGE 1 -->
+  <dialog id="cropDialog" aria-labelledby="cropDialogTitle" closedby="closerequest">
+    <div class="dialog-header">
+      <h1 id="cropDialogTitle">Crop Building Elevation from Brochure Cover</h1>
+      <button type="button" id="cropCancelTopBtn" class="dialog-close" aria-label="Close dialog">×</button>
+    </div>
+    <p class="hint">
+      Click and drag across Page 1 to isolate the standalone 3D building rendering (excluding text banners and logos).
+    </p>
+    <div class="crop-stage-wrap">
+      <div class="crop-canvas-scroll">
+        <canvas id="cropSourceCanvas"></canvas>
+      </div>
+      <div class="crop-side">
+        <div class="crop-preview-box">
+          <span>Cropped Preview</span>
+          <canvas id="cropPreviewCanvas"></canvas>
+          <small id="cropDimsLabel">Drag on Page 1 to select region</small>
+        </div>
+        <div class="dialog-actions">
+          <button type="button" id="cropCancelBtn" class="btn btn-ghost">Cancel</button>
+          <button type="button" id="cropApplyBtn" class="btn btn-primary" disabled>
+            Use Cropped Building Render
+          </button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <script src="/admin.js"></script>
+</body>
+
+</html>

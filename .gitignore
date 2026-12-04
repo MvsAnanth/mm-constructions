@@ -32,6 +32,8 @@ graphify-out/
 
 # Dev server
 .server.pid
+.admin-server.pid
+data/.staging/
 
 # Logs
 *.log

@@ -43,6 +43,10 @@ scripts/
   resolve-maps.js       — Regenerates data/projects/maps.js
   start-server.sh       — Start local dev server & open browser
   stop-server.sh        — Stop the running dev server
+  start-admin.sh        — Start private credential-gated Admin Onboarding Portal
+  stop-admin.sh         — Stop the running Admin Portal
+  admin-server.js       — Standalone authenticated Admin server
+  admin-ui/             — Standalone Admin Dashboard UI (served only by admin-server.js)
 docs/
   ONBOARDING.md         — Full onboarding guide for developers
 VERSION                 — Current release version
@@ -124,6 +128,8 @@ Then open [http://localhost:8080](http://localhost:8080).
 | `resolve-maps.js`  | `node scripts/resolve-maps.js`   | Refresh all map embed URLs                   |
 | `start-server.sh`  | `./scripts/start-server.sh`      | Start local dev server & open browser        |
 | `stop-server.sh`   | `./scripts/stop-server.sh`       | Stop the running dev server                  |
+| `start-admin.sh`   | `./scripts/start-admin.sh`       | Start private Admin Onboarding Portal (8090) |
+| `stop-admin.sh`    | `./scripts/stop-admin.sh`        | Stop the running Admin Portal                |
 
 ## Version
 
